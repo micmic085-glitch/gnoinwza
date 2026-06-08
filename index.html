@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EcoSort AI - ระบบแยกขยะอัจฉริยะในเบราว์เซอร์</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- TensorFlow.js and MobileNet -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #030712; /* Tailwind slate-950 */
+    }
+    .font-title {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+    /* Custom Scrollbar for dashboard */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(30, 41, 59, 0.3);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(16, 185, 129, 0.3);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(16, 185, 129, 0.5);
+    }
+    /* Smooth transitions */
+    .transition-all-300 {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    /* Glowing effects */
+    .glow-emerald {
+      box-shadow: 0 0 20px -3px rgba(16, 185, 129, 0.2);
+    }
+    .glow-amber {
+      box-shadow: 0 0 20px -3px rgba(245, 158, 11, 0.2);
+    }
+    .glow-rose {
+      box-shadow: 0 0 20px -3px rgba(244, 63, 94, 0.2);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 20px -3px rgba(6, 182, 212, 0.2);
+    }
+  </style>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            organic: {
+              DEFAULT: '#10b981', // emerald-500
+              light: '#34d399',
+              dark: '#064e3b',
+            },
+            recyclable: {
+              DEFAULT: '#f59e0b', // amber-500
+              light: '#fbbf24',
+              dark: '#78350f',
+            },
+            hazardous: {
+              DEFAULT: '#f43f5e', // rose-500
+              light: '#fb7185',
+              dark: '#4c0519',
+            },
+            general: {
+              DEFAULT: '#06b6d4', // cyan-500
+              light: '#22d3ee',
+              dark: '#083344',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="text-slate-100 min-h-screen relative overflow-x-hidden">
+
+  <!-- Futuristic Grid Background -->
+  <div class="absolute inset-0 z-0 bg-[linear-gradient(to_right,#1e293b12_1px,transparent_1px),linear-gradient(to_bottom,#1e293b12_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"></div>
+  <div class="absolute top-0 left-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+  <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+
+  <!-- App Container -->
+  <div class="relative z-10 max-w-7xl mx-auto px-4 py-6 flex flex-col min-h-screen">
+    
+    <!-- Top Navigation / Header -->
+    <header class="flex flex-col md:flex-row justify-between items-center gap-4 mb-8 border-b border-slate-800/80 pb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <i class="fa-solid fa-leaf text-2xl text-slate-950 animate-pulse"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl md:text-3xl font-bold font-title bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400">EcoSort AI</h1>
+          <p class="text-xs text-slate-400">ระบบจำแนกขยะอัจฉริยะ ประมวลผลในเครื่อง 100% ไม่พึ่งพา API นอก</p>
+        </div>
+      </div>
+      
+      <!-- Model Loading Status Header Indicator -->
+      <div id="modelStatusIndicator" class="flex items-center gap-3 bg-slate-900/80 border border-slate-800 rounded-full px-4 py-2 text-xs">
+        <span class="relative flex h-2.5 w-2.5">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" id="statusDot"></span>
+        </span>
+        <span id="statusText" class="text-amber-400 font-medium">กำลังเตรียมโมเดล AI ในเบราว์เซอร์...</span>
+      </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start flex-grow">
+      
+      <!-- Left Panel: Scanner & Input (Col-span: 7) -->
+      <section class="lg:col-span-7 flex flex-col gap-6">
+        
+        <!-- Tab selector -->
+        <div class="bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-2xl p-1.5 flex gap-1">
+          <button onclick="switchTab('upload')" id="tabBtn-upload" class="flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 bg-emerald-500 text-slate-950 shadow-md flex items-center justify-center gap-2">
+            <i class="fa-solid fa-cloud-arrow-up"></i> อัปโหลดรูปภาพ
+          </button>
+          <button onclick="switchTab('camera')" id="tabBtn-camera" class="flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-slate-200 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-camera"></i> ถ่ายภาพจากกล้อง
+          </button>
+          <button onclick="switchTab('game')" id="tabBtn-game" class="flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-slate-200 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-gamepad"></i> มินิเกมแยกขยะ
+          </button>
+        </div>
+
+        <!-- File Upload Area -->
+        <div id="tabContent-upload" class="bg-slate-900/40 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-8 text-center flex flex-col items-center justify-center min-h-[400px] transition-all-300 hover:border-slate-700/80 relative overflow-hidden group">
+          <div id="dropZone" class="w-full h-full absolute inset-0 z-10 cursor-pointer flex flex-col items-center justify-center p-6"></div>
+          <input type="file" id="fileInput" accept="image/*" class="hidden">
+          
+          <div class="w-20 h-20 rounded-2xl bg-slate-800/60 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300 border border-slate-700/50">
+            <i class="fa-solid fa-images text-3xl text-emerald-400"></i>
+          </div>
+          <h3 class="text-lg font-semibold mb-2">ลากไฟล์รูปภาพมาวางที่นี่</h3>
+          <p class="text-sm text-slate-400 mb-6">หรือคลิกเพื่อเลือกไฟล์จากเครื่องคอมพิวเตอร์ / สมาร์ทโฟน</p>
+          <button class="bg-slate-800 hover:bg-slate-700 border border-slate-700/50 text-slate-200 py-2.5 px-6 rounded-xl text-sm font-semibold transition-colors duration-200 pointer-events-none">
+            เลือกรูปภาพ
+          </button>
+          <div class="mt-4 text-xs text-slate-500">รองรับไฟล์ JPG, PNG, WEBP</div>
+        </div>
+
+        <!-- Camera Area -->
+        <div id="tabContent-camera" class="hidden bg-slate-900/40 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-6 flex flex-col items-center justify-center min-h-[400px] transition-all-300 relative overflow-hidden">
+          <!-- Video Stream Container -->
+          <div class="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-800">
+            <video id="webcam" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+            <!-- Overlay Camera Target Scope -->
+            <div class="absolute inset-0 border-[30px] border-slate-950/60 pointer-events-none flex items-center justify-center">
+              <div class="w-48 h-48 border-2 border-dashed border-emerald-400/50 rounded-2xl relative">
+                <div class="absolute -top-1.5 -left-1.5 w-4 h-4 border-t-4 border-l-4 border-emerald-400"></div>
+                <div class="absolute -top-1.5 -right-1.5 w-4 h-4 border-t-4 border-r-4 border-emerald-400"></div>
+                <div class="absolute -bottom-1.5 -left-1.5 w-4 h-4 border-b-4 border-l-4 border-emerald-400"></div>
+                <div class="absolute -bottom-1.5 -right-1.5 w-4 h-4 border-b-4 border-r-4 border-emerald-400"></div>
+              </div>
+            </div>
+            <!-- Live Camera indicator -->
+            <div class="absolute top-4 left-4 bg-rose-500/80 text-white text-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 font-semibold animate-pulse">
+              <span class="w-2 h-2 rounded-full bg-white"></span> LIVE
+            </div>
+            <!-- Canvas for camera snapshots -->
+            <canvas id="cameraCanvas" class="hidden"></canvas>
+          </div>
+
+          <!-- Camera Controls -->
+          <div class="w-full flex gap-3 mt-6">
+            <button onclick="toggleCameraFacing()" class="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/50 rounded-xl text-sm font-semibold transition-colors duration-200 flex items-center justify-center gap-2">
+              <i class="fa-solid fa-camera-rotate"></i> สลับกล้อง
+            </button>
+            <button onclick="capturePhoto()" class="flex-[2] py-3 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-slate-950 rounded-xl text-sm font-bold transition-all duration-200 shadow-lg shadow-emerald-500/10 flex items-center justify-center gap-2">
+              <i class="fa-solid fa-circle-dot text-lg"></i> ถ่ายภาพจำแนกขยะ
+            </button>
+          </div>
+        </div>
+
+        <!-- Interactive Mini-game Area -->
+        <div id="tabContent-game" class="hidden bg-slate-900/40 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-6 flex flex-col gap-4 min-h-[400px]">
+          <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="font-title text-lg font-bold text-emerald-400">มินิเกม Eco-Sorter</h3>
+              <p class="text-xs text-slate-400">ลากไอเท็มที่ร่วงลงมาไปทิ้งในถังขยะที่ถูกต้องเพื่อเก็บคะแนน!</p>
+            </div>
+            <div class="flex gap-4">
+              <div class="text-right">
+                <div class="text-xs text-slate-400">คะแนนปัจจุบัน</div>
+                <div id="gameScore" class="font-title font-bold text-xl text-emerald-400">0</div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-slate-400">คะแนนสูงสุด</div>
+                <div id="gameHighScore" class="font-title font-bold text-xl text-amber-400">0</div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Canvas for game -->
+          <div class="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-800">
+            <canvas id="gameCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+            
+            <!-- Start/Overlay menu for game -->
+            <div id="gameOverlay" class="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+              <div class="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center mb-4 text-emerald-400 text-2xl animate-bounce">
+                <i class="fa-solid fa-gamepad"></i>
+              </div>
+              <h4 class="font-title text-xl font-bold mb-2">มินิเกมทดสอบสมอง</h4>
+              <p class="text-xs text-slate-400 max-w-sm mb-6">
+                ขยะประเภทต่าง ๆ จะลอยร่วงลงมา ใช้เมาส์หรือการแตะสัมผัสลากพวกมันไปทิ้งลงถังที่ถูกต้องเพื่อทำคอมโบ หากจำแนกผิดชีวิตเปลี่ยน!
+              </p>
+              <button onclick="startGame()" class="py-2.5 px-8 bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 text-slate-950 rounded-xl text-sm font-bold transition-all duration-200 shadow-md">
+                เริ่มเล่นเกม
+              </button>
+            </div>
+          </div>
+
+          <!-- Mini-game Bins Reference Info (Mobile assistant) -->
+          <div class="grid grid-cols-4 gap-2 text-center text-[10px]">
+            <div class="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">🟢 อินทรีย์</div>
+            <div class="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400">🟡 รีไซเคิล</div>
+            <div class="p-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400">🔴 อันตราย</div>
+            <div class="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">🔵 ทั่วไป</div>
+          </div>
+        </div>
+
+        <!-- Preview Image Node (Shared between upload and camera results) -->
+        <div id="imageAnalysisCard" class="hidden bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-6">
+          <div class="flex flex-col md:flex-row gap-6 items-center">
+            <div class="w-full md:w-48 aspect-square rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center relative">
+              <img id="previewImg" src="#" alt="Preview to process" class="max-w-full max-h-full object-contain">
+              <!-- Visual Scanning effect overlay -->
+              <div id="scanningEffect" class="hidden absolute left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-cyan-500 shadow-lg shadow-emerald-500/50 animate-[bounce_2s_infinite]"></div>
+            </div>
+            
+            <div class="flex-grow w-full flex flex-col justify-between">
+              <!-- Header info of AI prediction -->
+              <div>
+                <div class="flex justify-between items-start mb-2">
+                  <div>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700/80 text-slate-300">ผลการวิเคราะห์ AI</span>
+                  </div>
+                  <button onclick="resetAnalysis()" class="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1">
+                    <i class="fa-solid fa-rotate-left"></i> ยกเลิก / สแกนใหม่
+                  </button>
+                </div>
+                
+                <!-- Prediction Value -->
+                <h3 id="predictionLabel" class="text-xl font-bold font-title text-slate-100 flex items-center gap-2 mb-1">
+                  กำลังตรวจจับวัตถุ...
+                </h3>
+                
+                <!-- Confidence bar -->
+                <div class="w-full bg-slate-800 rounded-full h-2 mb-4 overflow-hidden">
+                  <div id="confidenceBar" class="bg-gradient-to-r from-emerald-500 to-cyan-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-xs text-slate-400 mb-4">
+                  <span>ความมั่นใจของโมเดล AI</span>
+                  <span id="confidenceValue" class="font-semibold text-emerald-400">0%</span>
+                </div>
+              </div>
+
+              <!-- Action Confirmation / Verification Screen -->
+              <div id="confirmPanel" class="bg-slate-950/80 border border-slate-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                <div class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <i class="fa-solid fa-circle-question text-emerald-400"></i> หมวดหมู่ขยะที่แนะนำถูกต้องหรือไม่?
+                </div>
+                
+                <!-- Recommended Bin category button display -->
+                <div id="suggestedCategoryBadge" class="flex items-center gap-3 p-3 rounded-xl border font-bold text-sm bg-slate-900">
+                  <span class="w-4.5 h-4.5 rounded-full flex-shrink-0" id="suggestedColorDot"></span>
+                  <div class="flex-grow">
+                    <span id="suggestedNameTh" class="block">...</span>
+                    <span id="suggestedNameEn" class="block text-slate-400 text-xs font-normal">...</span>
+                  </div>
+                </div>
+
+                <!-- Action Button Options -->
+                <div class="flex gap-2">
+                  <button id="btnConfirmCorrect" onclick="confirmClassification(true)" class="flex-1 py-2 px-4 bg-emerald-500 hover:bg-emerald-600 text-slate-950 rounded-lg text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-check"></i> ถูกต้อง, บันทึกเลย
+                  </button>
+                  <button id="btnConfirmWrong" onclick="showOverrideOptions()" class="flex-1 py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/50 rounded-lg text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-xmark"></i> ไม่ถูกต้อง, แก้ไข
+                  </button>
+                </div>
+
+                <!-- Dropdown Override selector (hidden by default) -->
+                <div id="overrideSelectContainer" class="hidden flex flex-col gap-2 border-t border-slate-800/80 pt-3 mt-1">
+                  <label class="text-[10px] text-slate-400 font-semibold uppercase">โปรดเลือกประเภทที่ถูกต้องเพื่อรับรองความถูกต้อง 100%:</label>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button onclick="confirmClassification(false, 'organic')" class="py-2 px-3 border border-emerald-500/20 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg text-[11px] font-bold text-left flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> ขยะอินทรีย์
+                    </button>
+                    <button onclick="confirmClassification(false, 'recyclable')" class="py-2 px-3 border border-amber-500/20 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-lg text-[11px] font-bold text-left flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> ขยะรีไซเคิล
+                    </button>
+                    <button onclick="confirmClassification(false, 'hazardous')" class="py-2 px-3 border border-rose-500/20 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-lg text-[11px] font-bold text-left flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> ขยะอันตราย
+                    </button>
+                    <button onclick="confirmClassification(false, 'general')" class="py-2 px-3 border border-cyan-500/20 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 rounded-lg text-[11px] font-bold text-left flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full bg-cyan-500"></span> ขยะทั่วไป
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Right Panel: Dashboard & Stats (Col-span: 5) -->
+      <section class="lg:col-span-5 flex flex-col gap-6 w-full">
+        
+        <!-- Live Stats Dashboard Card -->
+        <div class="bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-6 glow-emerald">
+          <div class="flex justify-between items-center mb-6">
+            <h3 class="font-title text-lg font-bold text-slate-100 flex items-center gap-2">
+              <i class="fa-solid fa-chart-pie text-emerald-400"></i> แผงวิเคราะห์พฤติกรรมการทิ้งขยะ
+            </h3>
+            <button onclick="resetStats()" class="text-xs text-slate-400 hover:text-rose-400 transition-colors duration-150 flex items-center gap-1">
+              <i class="fa-solid fa-trash-can"></i> ล้างสถิติ
+            </button>
+          </div>
+
+          <!-- Total Items Indicator -->
+          <div class="grid grid-cols-2 gap-4 mb-6">
+            <div class="bg-slate-950/80 border border-slate-850 rounded-2xl p-4 text-center">
+              <div class="text-xs text-slate-400 mb-1">ขยะที่สแกนสะสม</div>
+              <div id="statTotalScanned" class="font-title text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-cyan-400">0</div>
+              <div class="text-[10px] text-slate-500 mt-1">ชิ้น</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-850 rounded-2xl p-4 text-center">
+              <div class="text-xs text-slate-400 mb-1">ความแม่นยำรวม</div>
+              <div class="font-title text-3xl font-bold text-emerald-400">100%</div>
+              <div class="text-[10px] text-slate-500 mt-1">ได้รับการตรวจสอบแล้ว</div>
+            </div>
+          </div>
+
+          <!-- Grid columns representing waste items counts -->
+          <div class="flex flex-col gap-3.5 mb-6">
+            <!-- Organic Row -->
+            <div class="bg-slate-950/50 rounded-xl p-3 flex justify-between items-center border border-emerald-500/10">
+              <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+                  <i class="fa-solid fa-apple-whole"></i>
+                </div>
+                <div>
+                  <span class="text-xs font-semibold block text-slate-200">ขยะอินทรีย์</span>
+                  <span class="text-[10px] text-slate-500">ย่อยสลายได้, เศษอาหาร</span>
+                </div>
+              </div>
+              <div id="statOrganicCount" class="font-title font-bold text-lg text-emerald-400">0</div>
+            </div>
+            <!-- Recyclable Row -->
+            <div class="bg-slate-950/50 rounded-xl p-3 flex justify-between items-center border border-amber-500/10">
+              <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
+                  <i class="fa-solid fa-recycle"></i>
+                </div>
+                <div>
+                  <span class="text-xs font-semibold block text-slate-200">ขยะรีไซเคิล</span>
+                  <span class="text-[10px] text-slate-500">ขวดน้ำ, กระดาษ, โลหะ</span>
+                </div>
+              </div>
+              <div id="statRecyclableCount" class="font-title font-bold text-lg text-amber-400">0</div>
+            </div>
+            <!-- Hazardous Row -->
+            <div class="bg-slate-950/50 rounded-xl p-3 flex justify-between items-center border border-rose-500/10">
+              <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400">
+                  <i class="fa-solid fa-battery-quarter animate-pulse"></i>
+                </div>
+                <div>
+                  <span class="text-xs font-semibold block text-slate-200">ขยะอันตราย</span>
+                  <span class="text-[10px] text-slate-500">แบตเตอรี่, หลอดไฟ, ยาหมดอายุ</span>
+                </div>
+              </div>
+              <div id="statHazardousCount" class="font-title font-bold text-lg text-rose-400">0</div>
+            </div>
+            <!-- General Row -->
+            <div class="bg-slate-950/50 rounded-xl p-3 flex justify-between items-center border border-cyan-500/10">
+              <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-cyan-500/10 flex items-center justify-center text-cyan-400">
+                  <i class="fa-solid fa-dumpster"></i>
+                </div>
+                <div>
+                  <span class="text-xs font-semibold block text-slate-200">ขยะทั่วไป</span>
+                  <span class="text-[10px] text-slate-500">ถุงพลาสติกเปื้อน, ซองขนม, โฟม</span>
+                </div>
+              </div>
+              <div id="statGeneralCount" class="font-title font-bold text-lg text-cyan-400">0</div>
+            </div>
+          </div>
+
+          <!-- Ecological Impact Metrics -->
+          <div class="border-t border-slate-800 pt-4">
+            <h4 class="text-xs font-bold font-title text-emerald-400 uppercase tracking-wider mb-3">ผลกระทบเชิงบวกต่อสิ่งแวดล้อม (Environmental Impact)</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-3 bg-slate-950/70 border border-slate-850 rounded-xl flex items-center gap-3">
+                <i class="fa-solid fa-cloud-sun text-xl text-teal-400"></i>
+                <div>
+                  <div class="text-[10px] text-slate-400">ลดก๊าซเรือนกระจก CO2</div>
+                  <div id="statCo2" class="font-title text-sm font-bold text-slate-200">0.00 kg</div>
+                </div>
+              </div>
+              <div class="p-3 bg-slate-950/70 border border-slate-850 rounded-xl flex items-center gap-3">
+                <i class="fa-solid fa-bolt text-xl text-amber-400"></i>
+                <div>
+                  <div class="text-[10px] text-slate-400">ประหยัดพลังงานไฟ</div>
+                  <div id="statEnergy" class="font-title text-sm font-bold text-slate-200">0.00 kWh</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Scan History -->
+        <div class="bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-6 flex flex-col gap-4">
+          <h3 class="font-title text-lg font-bold text-slate-100 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-slate-400"></i> ประวัติการจำแนกขยะล่าสุด
+          </h3>
+          <!-- History List Container -->
+          <div id="historyList" class="flex flex-col gap-2.5 max-h-[170px] overflow-y-auto pr-1">
+            <!-- Empty state default -->
+            <div id="historyEmptyState" class="text-center py-6 text-slate-500 text-xs flex flex-col items-center gap-2">
+              <i class="fa-solid fa-folder-open text-lg opacity-40"></i>
+              <span>ยังไม่มีข้อมูลการจำแนกขยะในระบบ</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- Bottom Educational Guides -->
+    <section class="mt-12 bg-slate-900/40 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-6 md:p-8">
+      <h3 class="font-title text-xl font-bold text-slate-100 mb-6 flex items-center gap-2.5">
+        <i class="fa-solid fa-graduation-cap text-emerald-400 animate-bounce"></i> คู่มือและแนวทางปฏิบัติการคัดแยกขยะอย่างยั่งยืน
+      </h3>
+      
+      <!-- Grid container for education columns -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        
+        <!-- Organic Guide (Green) -->
+        <div class="p-5 rounded-2xl bg-emerald-500/5 border border-emerald-500/10 hover:border-emerald-500/25 transition-all duration-200">
+          <div class="flex items-center gap-2.5 mb-3 text-emerald-400 font-semibold text-sm">
+            <span class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span> ขยะเปียก / อินทรีย์
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-4">
+            ขยะที่สามารถเน่าเสียและย่อยสลายได้เร็วตามธรรมชาติ เช่น เศษผัก เศษเนื้อสัตว์ เปลือกผลไม้ เศษอาหาร ใบไม้แห้ง
+          </p>
+          <div class="bg-slate-950/60 rounded-xl p-3 text-[10px] text-slate-400">
+            <strong class="text-emerald-400 block mb-1">💡 แนวทางปฏิบัติ:</strong>
+            เทน้ำหรือซอสออกก่อนทิ้งเพื่อลดการส่งกลิ่นเหม็นเน่า และลดการสะสมของแหล่งเพาะเชื้อโรค
+          </div>
+        </div>
+
+        <!-- Recyclable Guide (Yellow) -->
+        <div class="p-5 rounded-2xl bg-amber-500/5 border border-amber-500/10 hover:border-amber-500/25 transition-all duration-200">
+          <div class="flex items-center gap-2.5 mb-3 text-amber-400 font-semibold text-sm">
+            <span class="w-3.5 h-3.5 rounded-full bg-amber-500"></span> ขยะรีไซเคิล
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-4">
+            บรรจุภัณฑ์หรือวัสดุเหลือใช้ที่สามารถแปรรูปกลับมาใช้ใหม่ได้ เช่น ขวดแก้ว กระดาษ กระป๋องอลูมิเนียม ขวดน้ำพลาสติก
+          </p>
+          <div class="bg-slate-950/60 rounded-xl p-3 text-[10px] text-slate-400">
+            <strong class="text-amber-400 block mb-1">💡 แนวทางปฏิบัติ:</strong>
+            ล้างคราบเครื่องดื่มหรือเศษอาหารออกเบาๆ บีบขวดพลาสติกหรือกระป๋องให้แบนเพื่อประหยัดพื้นที่ขนส่ง
+          </div>
+        </div>
+
+        <!-- Hazardous Guide (Red) -->
+        <div class="p-5 rounded-2xl bg-rose-500/5 border border-rose-500/10 hover:border-rose-500/25 transition-all duration-200">
+          <div class="flex items-center gap-2.5 mb-3 text-rose-400 font-semibold text-sm">
+            <span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span> ขยะอันตราย
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-4">
+            ขยะที่มีองค์ประกอบของสารพิษ สารเคมี วัตถุไวไฟ สารกัดกร่อน เช่น ถ่านไฟฉาย แบตเตอรี่มือถือ หลอดไฟ กระป๋องสเปรย์ ยาหมดอายุ
+          </p>
+          <div class="bg-slate-950/60 rounded-xl p-3 text-[10px] text-slate-400">
+            <strong class="text-rose-400 block mb-1">💡 แนวทางปฏิบัติ:</strong>
+            แยกถุงออกต่างหากให้พ้นจากความชื้น ห้ามปะปนกับขยะทั่วไป และนำไปทิ้งตามจุดบริการคัดแยกขยะอันตรายในชุมชน
+          </div>
+        </div>
+
+        <!-- General Guide (Blue) -->
+        <div class="p-5 rounded-2xl bg-cyan-500/5 border border-cyan-500/10 hover:border-cyan-500/25 transition-all duration-200">
+          <div class="flex items-center gap-2.5 mb-3 text-cyan-400 font-semibold text-sm">
+            <span class="w-3.5 h-3.5 rounded-full bg-cyan-500"></span> ขยะทั่วไป
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-4">
+            ขยะจำพวกที่ไม่สามารถย่อยสลายได้ หรือไม่คุ้มค่าต่อการส่งรีไซเคิล เช่น หลอดดูด ถุงพลาสติกปนเปื้อนแกง ซองขนม กล่องโฟมเปื้อน
+          </p>
+          <div class="bg-slate-950/60 rounded-xl p-3 text-[10px] text-slate-400">
+            <strong class="text-cyan-400 block mb-1">💡 แนวทางปฏิบัติ:</strong>
+            มัดปากถุงขยะให้เรียบร้อยเพื่อป้องการกระจัดกระจายและไม่ให้สัตว์จรจัดคุ้ยขยะ
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="mt-auto pt-12 border-t border-slate-900 text-center text-xs text-slate-500 flex flex-col md:flex-row justify-between items-center gap-4 py-6">
+      <p>© 2026 EcoSort AI. พัฒนาขึ้นโดยใช้เทคโนโลยี Web-based Deep Learning ปลอดภัย ไร้กังวลเรื่องการส่งภาพไปนอกระบบ</p>
+      <div class="flex gap-4">
+        <a href="#" class="hover:text-emerald-400"><i class="fa-solid fa-shield-halved"></i> นโยบายความเป็นส่วนตัว</a>
+        <a href="#" class="hover:text-cyan-400"><i class="fa-solid fa-code"></i> GitHub Source</a>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- JavaScript Application Implementation -->
+  <script>
+    // -------------------------------------------------------------
+    // Global Constants and Application States
+    // -------------------------------------------------------------
+    let currentTab = 'upload';
+    let mobilenetModel = null;
+    let localStream = null;
+    let cameraFacingMode = 'user'; // default front camera
+
+    // Mapping dictionary from MobileNet classes to Thai Waste Categories
+    // Designed with nested categorizations and keywords for maximum matching.
+    const WasteMapping = {
+      // 🟢 Organic Waste
+      organic: {
+        nameTh: 'ขยะเปียก / ย่อยสลายได้',
+        nameEn: 'Organic / Biodegradable Waste',
+        color: '#10b981',
+        keywords: [
+          'banana', 'apple', 'orange', 'fruit', 'lemon', 'pineapple', 'strawberry', 'grape', 'pear', 'peach', 
+          'melon', 'watermelon', 'fig', 'pomegranate', 'vegetable', 'tomato', 'potato', 'carrot', 'onion', 
+          'cabbage', 'lettuce', 'cucumber', 'broccoli', 'corn', 'mushroom', 'pumpkin', 'garlic', 'chili', 
+          'food', 'meal', 'dish', 'soup', 'bread', 'meat', 'beef', 'pork', 'chicken', 'fish', 'rice', 'pasta', 
+          'egg', 'cheese', 'salad', 'pizza', 'sandwich', 'burger', 'hotdog', 'taco', 'eggplant', 'avocado',
+          'flower', 'leaf', 'leaves', 'plant', 'tree', 'grass', 'wood', 'log', 'nut', 'peanut', 'coconut',
+          'zucchini', 'squash', 'artichoke', 'pepper', 'potpie', 'meatloaf', 'bakery', 'pastry', 'cookie', 
+          'noodle', 'curry', 'toast', 'durian', 'mango', 'rambutan', 'mangosteen', 'papaya', 'guava', 'lime', 
+          'citrus', 'cereal', 'oatmeal', 'flour', 'spaghetti', 'macaroni'
+        ]
+      },
+      // 🟡 Recyclable Waste
+      recyclable: {
+        nameTh: 'ขยะรีไซเคิล',
+        nameEn: 'Recyclable Waste',
+        color: '#f59e0b',
+        keywords: [
+          'bottle', 'can', 'tin', 'beer bottle', 'wine bottle', 'pop bottle', 'soda bottle', 'water bottle',
+          'glass', 'beaker', 'jar', 'mug', 'cup', 'goblet', 'pitcher', 'cardboard', 'carton', 'box', 'paper',
+          'newspaper', 'envelope', 'magazine', 'book', 'notebook', 'brochure', 'aluminum', 'metal', 'copper', 
+          'steel', 'iron', 'bronze', 'brass', 'tray', 'plate', 'saucer', 'bowl', 'tub', 'crate', 'barrel',
+          'wire', 'foil', 'package', 'wrapper', 'plastic bag', 'carrier bag', 'container', 'canister', 'foil', 
+          'coke bottle', 'pop bottle', 'milk carton', 'egg carton', 'juice box', 'mailing tube', 'wrapping paper', 
+          'office paper', 'scrap metal', 'pot', 'pan', 'flask', 'vial', 'jug'
+        ]
+      },
+      // 🔴 Hazardous Waste
+      hazardous: {
+        nameTh: 'ขยะอันตราย',
+        nameEn: 'Hazardous / Electronic Waste',
+        color: '#f43f5e',
+        keywords: [
+          'battery', 'accumulator', 'cell', 'cellphone', 'mobile phone', 'smartphone', 'telephone', 'laptop', 
+          'computer', 'monitor', 'screen', 'keyboard', 'mouse', 'printer', 'scanner', 'tablet', 'calculator',
+          'television', 'tv', 'electronics', 'charger', 'adapter', 'cable', 'wire', 'plug', 'bulb', 'light bulb',
+          'fluorescent', 'lamp', 'spray', 'aerosol', 'canister', 'chemical', 'acid', 'alkali', 'poison', 
+          'toxic', 'pesticide', 'insecticide', 'medicine', 'drug', 'pill', 'tablet', 'capsule', 'syringe', 
+          'needle', 'thermometer', 'gauge', 'lighter', 'matches', 'solvent', 'paint can', 'oil filter', 
+          'medical', 'clinical', 'disinfectant', 'power strip', 'hard drive', 'router', 'remote control', 
+          'headphones', 'earphones'
+        ]
+      },
+      // 🔵 General Waste
+      general: {
+        nameTh: 'ขยะทั่วไป',
+        nameEn: 'General / Non-recyclable Waste',
+        color: '#06b6d4',
+        keywords: [
+          'bag', 'wrapper', 'snack', 'chip bag', 'crisp bag', 'diaper', 'nappy', 'napkin', 'tissue', 'paper towel',
+          'foam', 'styrofoam', 'sponge', 'cigarette', 'butt', 'pen', 'pencil', 'marker', 'crayon', 'toothbrush', 
+          'comb', 'hairbrush', 'mirror', 'soap', 'sponge', 'cloth', 'fabric', 'shoe', 'boot', 'sandal', 'slipper',
+          'sock', 'glove', 'hat', 'cap', 'umbrella', 'toy', 'doll', 'balloon', 'tape', 'glue', 'band-aid',
+          'cotton swab', 'dental floss', 'straw', 'plastic wrap', 'cling wrap', 'bubble wrap', 'ziplock bag', 
+          'pouch', 'sachet', 'mask', 'surgical mask', 'gloves', 'packet', 'packaging', 'ceramic', 'porcelain', 
+          'clay pot', 'mirror', 'cosmetic pot', 'makeup bag', 'leather'
+        ]
+      }
+    };
+
+    // Synthesize UI interactive audio feedback (Web Audio API)
+    function playBeep(type) {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        if (type === 'success') {
+          // Double beep (high-pitched eco vibe)
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+          gainNode.gain.setValueAtTime(0.08, audioCtx.currentTime);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.08);
+
+          setTimeout(() => {
+            const osc2 = audioCtx.createOscillator();
+            const gain2 = audioCtx.createGain();
+            osc2.connect(gain2);
+            gain2.connect(audioCtx.destination);
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(659.25, audioCtx.currentTime); // E5
+            gain2.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            osc2.start();
+            osc2.stop(audioCtx.currentTime + 0.12);
+          }, 100);
+        } else if (type === 'error') {
+          // Low drone beep
+          oscillator.type = 'triangle';
+          oscillator.frequency.setValueAtTime(180, audioCtx.currentTime);
+          gainNode.gain.setValueAtTime(0.12, audioCtx.currentTime);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.25);
+        } else if (type === 'click') {
+          // Soft pop click
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(400, audioCtx.currentTime);
+          gainNode.gain.setValueAtTime(0.04, audioCtx.currentTime);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.04);
+        }
+      } catch (err) {
+        console.warn('Audio feedback failed to initialize:', err);
+      }
+    }
+
+    // -------------------------------------------------------------
+    // Initialization: Load Deep Learning Model
+    // -------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', async () => {
+      // Load initial local statistics
+      updateDashboardUI();
+      
+      const statusIndicator = document.getElementById('modelStatusIndicator');
+      const statusText = document.getElementById('statusText');
+      const statusDot = document.getElementById('statusDot');
+
+      try {
+        console.log("Loading TensorFlow.js and MobileNet model...");
+        // mobilenet.load takes optionally: {version: 1, alpha: 1.0} or {version: 2, alpha: 1.0}
+        mobilenetModel = await mobilenet.load({ version: 2, alpha: 1.0 });
+        
+        console.log("AI Model loaded successfully!");
+        statusText.innerText = "โมเดล AI พร้อมใช้งาน 100%";
+        statusText.className = "text-emerald-400 font-semibold";
+        statusDot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500";
+        statusIndicator.className = "flex items-center gap-3 bg-emerald-950/20 border border-emerald-800/80 rounded-full px-4 py-2 text-xs";
+      } catch (error) {
+        console.error("Failed to load MobileNet model:", error);
+        statusText.innerText = "เกิดข้อผิดพลาดในการโหลด AI!";
+        statusText.className = "text-rose-400 font-bold";
+        statusDot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500";
+        statusIndicator.className = "flex items-center gap-3 bg-rose-950/20 border border-rose-800/80 rounded-full px-4 py-2 text-xs";
+      }
+
+      // Initialize File inputs and drag & drop zones
+      initFileUploadHandlers();
+    });
+
+    // -------------------------------------------------------------
+    // Navigation & Tabs Switcher
+    // -------------------------------------------------------------
+    function switchTab(tab) {
+      if (tab === currentTab) return;
+      playBeep('click');
+
+      // Stop camera stream if switching away from camera tab
+      if (currentTab === 'camera' && localStream) {
+        stopCamera();
+      }
+
+      // Stop game if switching away from game tab
+      if (currentTab === 'game') {
+        stopGame();
+      }
+
+      // Hide all tabs
+      document.getElementById('tabContent-upload').classList.add('hidden');
+      document.getElementById('tabContent-camera').classList.add('hidden');
+      document.getElementById('tabContent-game').classList.add('hidden');
+      
+      // Deactivate styles on navigation buttons
+      document.getElementById('tabBtn-upload').className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-slate-200 flex items-center justify-center gap-2";
+      document.getElementById('tabBtn-camera').className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-slate-200 flex items-center justify-center gap-2";
+      document.getElementById('tabBtn-game').className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-slate-200 flex items-center justify-center gap-2";
+
+      // Show selected tab content
+      document.getElementById(`tabContent-${tab}`).classList.remove('hidden');
+
+      // Activate styling on current nav button
+      const activeBtn = document.getElementById(`tabBtn-${tab}`);
+      activeBtn.className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-200 bg-emerald-500 text-slate-950 shadow-md flex items-center justify-center gap-2";
+
+      currentTab = tab;
+
+      // Initialize tab specific functionalities
+      if (tab === 'camera') {
+        initCamera();
+      }
+    }
+
+    // -------------------------------------------------------------
+    // Drag & Drop File Upload Module
+    // -------------------------------------------------------------
+    function initFileUploadHandlers() {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+
+      // Clicking on dropzone fires the file selection picker
+      dropZone.addEventListener('click', () => fileInput.click());
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+          processInputImage(e.target.files[0]);
+        }
+      });
+
+      // Drag and drop styles
+      const uploadArea = document.getElementById('tabContent-upload');
+      
+      ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          uploadArea.classList.add('border-emerald-500', 'bg-emerald-500/5');
+        }, false);
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          uploadArea.classList.remove('border-emerald-500', 'bg-emerald-500/5');
+        }, false);
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files.length > 0) {
+          processInputImage(files[0]);
+        }
+      });
+    }
+
+    // -------------------------------------------------------------
+    // Camera streaming API module
+    // -------------------------------------------------------------
+    async function initCamera() {
+      const video = document.getElementById('webcam');
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          const constraints = {
+            video: {
+              facingMode: cameraFacingMode,
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          };
+          localStream = await navigator.mediaDevices.getUserMedia(constraints);
+          video.srcObject = localStream;
+          video.style.transform = cameraFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
+        } catch (err) {
+          console.error("Camera init failed:", err);
+          alert("ไม่สามารถเข้าถึงกล้องได้: โปรดอนุมัติสิทธิ์การใช้งานกล้องในเบราว์เซอร์");
+          switchTab('upload');
+        }
+      } else {
+        alert("เบราว์เซอร์ของคุณไม่รองรับการเรียกใช้กล้องถ่ายภาพ");
+        switchTab('upload');
+      }
+    }
+
+    function stopCamera() {
+      const video = document.getElementById('webcam');
+      if (localStream) {
+        localStream.getTracks().forEach(track => track.stop());
+        localStream = null;
+      }
+      video.srcObject = null;
+    }
+
+    function toggleCameraFacing() {
+      cameraFacingMode = cameraFacingMode === 'user' ? 'environment' : 'user';
+      stopCamera();
+      initCamera();
+    }
+
+    function capturePhoto() {
+      if (!localStream) return;
+      playBeep('click');
+
+      const video = document.getElementById('webcam');
+      const canvas = document.getElementById('cameraCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // Set canvas dimension same as live video
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      // Handle flip mirroring if front camera is active
+      if (cameraFacingMode === 'user') {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      
+      // Reset transform just in case
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      // Convert captured scene to image URL
+      const dataUrl = canvas.toDataURL('image/png');
+      
+      // Stop camera stream and switch UI context
+      stopCamera();
+      
+      // Process the base64 URL
+      const blob = dataURItoBlob(dataUrl);
+      processInputImage(blob);
+    }
+
+    function dataURItoBlob(dataURI) {
+      const byteString = atob(dataURI.split(',')[1]);
+      const mimeString = dataURI.split(',')[0].split(':')[1].split(';')[0];
+      const ab = new ArrayBuffer(byteString.length);
+      const ia = new Uint8Array(ab);
+      for (let i = 0; i < byteString.length; i++) {
+        ia[i] = byteString.charCodeAt(i);
+      }
+      return new Blob([ab], {type: mimeString});
+    }
+
+    // -------------------------------------------------------------
+    // Image processor, classification engine, and result mapping
+    // -------------------------------------------------------------
+    let currentInferenceImage = null; // store current image being analyzed
+    let currentAIResult = null;       // store AI's classification result
+
+    function processInputImage(file) {
+      const reader = new FileReader();
+      reader.onload = function (event) {
+        const previewImg = document.getElementById('previewImg');
+        const analysisCard = document.getElementById('imageAnalysisCard');
+        
+        // Hide upload and camera tab contents during active scanning
+        document.getElementById('tabContent-upload').classList.add('hidden');
+        document.getElementById('tabContent-camera').classList.add('hidden');
+        
+        // Load target base64 URL into preview element
+        previewImg.src = event.target.result;
+        analysisCard.classList.remove('hidden');
+
+        // Trigger visual scanning animation line
+        const scannerEffect = document.getElementById('scanningEffect');
+        scannerEffect.classList.remove('hidden');
+
+        // Reset previous predictions display
+        document.getElementById('predictionLabel').innerText = "กำลังคำนวณสแกนวัตถุ...";
+        document.getElementById('confidenceBar').style.width = '0%';
+        document.getElementById('confidenceValue').innerText = '0%';
+        document.getElementById('confirmPanel').classList.add('opacity-40', 'pointer-events-none');
+        document.getElementById('overrideSelectContainer').classList.add('hidden');
+
+        // Wait until image loads in browser before running inference
+        previewImg.onload = async () => {
+          if (!mobilenetModel) {
+            // Fallback warning if model is not loaded yet
+            document.getElementById('predictionLabel').innerText = "รอโหลดโมเดล AI สักครู่...";
+            return;
+          }
+          
+          try {
+            console.log("Analyzing image using MobileNet local inference...");
+            // Run inference (returns top predictions)
+            const predictions = await mobilenetModel.classify(previewImg);
+            
+            // Turn off scanning line effect
+            scannerEffect.classList.add('hidden');
+            document.getElementById('confirmPanel').classList.remove('opacity-40', 'pointer-events-none');
+
+            if (predictions && predictions.length > 0) {
+              const bestMatch = predictions[0];
+              console.log("Predictions returned:", predictions);
+
+              // Extract best match details
+              const labelRaw = bestMatch.className;
+              const labelFormatted = labelRaw.split(',')[0].trim();
+              const confidence = Math.round(bestMatch.probability * 100);
+
+              // Assign to global state
+              currentAIResult = {
+                label: labelFormatted,
+                confidence: confidence
+              };
+
+              // Run advanced multi-prediction weighted voting calculations to figure out Waste Category
+              const recommendedCategory = determineWasteCategoryFromPredictions(predictions);
+              currentAIResult.category = recommendedCategory;
+
+              // Update Result UI
+              displayPredictionResult(labelFormatted, confidence, recommendedCategory);
+            } else {
+              throw new Error("No predictions returned from AI model");
+            }
+          } catch (err) {
+            console.error("Inference Error:", err);
+            document.getElementById('predictionLabel').innerText = "ไม่สามารถจำแนกขยะได้!";
+            scannerEffect.classList.add('hidden');
+            // Fallback manual classification override enabled
+            displayPredictionResult("ไม่พบวัตถุเด่นชัด (Unknown Object)", 0, 'general');
+          }
+        };
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Advanced multi-prediction weighted voting engine to decide waste category
+    function determineWasteCategoryFromPredictions(predictions) {
+      const categoryScores = {
+        organic: 0,
+        recyclable: 0,
+        hazardous: 0,
+        general: 0
+      };
+
+      console.log("Voting calculations on predictions:", predictions);
+
+      predictions.forEach((pred, index) => {
+        const weight = pred.probability; // weight based on AI probability
+        const labelText = pred.className.toLowerCase();
+        
+        // Split synonyms in className (e.g. "water bottle, plastic bottle")
+        const labelTokens = labelText.split(',').map(s => s.trim());
+
+        // Check each category for matches
+        for (const [categoryKey, categoryObj] of Object.entries(WasteMapping)) {
+          let matched = false;
+          
+          for (const keyword of categoryObj.keywords) {
+            // Check if keyword matches the label tokens
+            for (const token of labelTokens) {
+              const regex = new RegExp(`\\b${keyword}\\b|${keyword}`, 'i');
+              if (regex.test(token)) {
+                // If it's the top prediction, give it a higher boost
+                const rankMultiplier = (index === 0) ? 1.5 : 1.0;
+                categoryScores[categoryKey] += weight * rankMultiplier;
+                matched = true;
+                break;
+              }
+            }
+            if (matched) break;
+          }
+        }
+      });
+
+      console.log("Computed voting scores:", categoryScores);
+
+      // Find the category with the highest score
+      let bestCategory = 'general'; // Default fallback
+      let maxScore = 0;
+
+      for (const [cat, score] of Object.entries(categoryScores)) {
+        if (score > maxScore) {
+          maxScore = score;
+          bestCategory = cat;
+        }
+      }
+
+      // If no category got any match score, default to general
+      return bestCategory;
+    }
+
+    function displayPredictionResult(label, confidence, category) {
+      const labelText = document.getElementById('predictionLabel');
+      const bar = document.getElementById('confidenceBar');
+      const val = document.getElementById('confidenceValue');
+      const badge = document.getElementById('suggestedCategoryBadge');
+      
+      const dot = document.getElementById('suggestedColorDot');
+      const nameTh = document.getElementById('suggestedNameTh');
+      const nameEn = document.getElementById('suggestedNameEn');
+
+      // Update text and progress meters
+      labelText.innerText = `${translateLabelToThai(label)} (${label})`;
+      bar.style.width = `${confidence}%`;
+      val.innerText = `${confidence}%`;
+
+      // Assign colors/text details depending on chosen category
+      const targetCategoryData = WasteMapping[category];
+      
+      // Update badge aesthetics dynamically
+      badge.style.borderColor = targetCategoryData.color + '30';
+      badge.style.backgroundColor = targetCategoryData.color + '12';
+      badge.style.color = targetCategoryData.color;
+      
+      dot.style.backgroundColor = targetCategoryData.color;
+      dot.className = `w-3 h-3 rounded-full flex-shrink-0 glow-${category}`;
+      
+      nameTh.innerText = targetCategoryData.nameTh;
+      nameEn.innerText = targetCategoryData.nameEn;
+    }
+
+    function resetAnalysis() {
+      playBeep('click');
+      // Hide analysis result card
+      document.getElementById('imageAnalysisCard').classList.add('hidden');
+      
+      // Restore previous tab view
+      switchTab(currentTab);
+    }
+
+    // Dictionary mapping standard English labels to friendly Thai terms
+    function translateLabelToThai(englishLabel) {
+      const dict = {
+        'water bottle': 'ขวดน้ำดื่ม',
+        'beer bottle': 'ขวดเบียร์',
+        'wine bottle': 'ขวดไวน์',
+        'bottle': 'ขวด',
+        'can': 'กระป๋องโลหะ/อลูมิเนียม',
+        'soda bottle': 'ขวดน้ำอัดลม',
+        'coke bottle': 'ขวดโค้ก',
+        'pop bottle': 'ขวดน้ำอัดลม',
+        'pill bottle': 'ขวดใส่ยา',
+        'milk carton': 'กล่องนม',
+        'juice box': 'กล่องน้ำผลไม้',
+        'egg carton': 'แผงไข่',
+        'tin can': 'กระป๋องบรรจุอาหาร',
+        'beer can': 'กระป๋องเบียร์',
+        'soda can': 'กระป๋องน้ำอัดลม',
+        'banana': 'กล้วย',
+        'apple': 'แอปเปิ้ล',
+        'orange': 'ส้ม',
+        'lemon': 'มะนาว',
+        'lime': 'มะนาวเขียว',
+        'pineapple': 'สับปะรด',
+        'grape': 'องุ่น',
+        'pear': 'ลูกแพร์',
+        'peach': 'ลูกพีช',
+        'melon': 'เมลอน',
+        'watermelon': 'แตงโม',
+        'fig': 'มะเดื่อ',
+        'pomegranate': 'ทับทิม',
+        'durian': 'ทุเรียน',
+        'mango': 'มะม่วง',
+        'papaya': 'มะละกอ',
+        'strawberry': 'สตรอว์เบอร์รี่',
+        'vegetable': 'ผัก',
+        'tomato': 'มะเขือเทศ',
+        'potato': 'มันฝรั่ง',
+        'carrot': 'แครอท',
+        'onion': 'หอมหัวใหญ่',
+        'garlic': 'กระเทียม',
+        'chili': 'พริก',
+        'cabbage': 'กะหล่ำปลี',
+        'lettuce': 'ผักกาดหอม',
+        'cucumber': 'แตงกวา',
+        'broccoli': 'บรอกโคลี',
+        'corn': 'ข้าวโพด',
+        'mushroom': 'เห็ด',
+        'pumpkin': 'ฟักทอง',
+        'eggplant': 'มะเขือยาว',
+        'avocado': 'อะโวคาโด',
+        'egg': 'ไข่ / เปลือกไข่',
+        'bread': 'ขนมปัง',
+        'toast': 'ขนมปังปิ้ง',
+        'rice': 'ข้าว',
+        'pasta': 'พาสต้า',
+        'spaghetti': 'สปาเก็ตตี้',
+        'pizza': 'พิซซ่า',
+        'sandwich': 'แซนด์วิช',
+        'burger': 'เบอร์เกอร์',
+        'cheeseburger': 'ชีสเบอร์เกอร์',
+        'hotdog': 'ฮอทดอก',
+        'taco': 'ทาโก้',
+        'soup': 'ซุป',
+        'salad': 'สลัด',
+        'meat': 'เนื้อสัตว์',
+        'beef': 'เนื้อวัว',
+        'pork': 'เนื้อหมู',
+        'chicken': 'เนื้อไก่',
+        'fish': 'เนื้อปลา',
+        'cheese': 'ชีส',
+        'butter': 'เนย',
+        'milk': 'นม',
+        'yogurt': 'โยเกิร์ต',
+        'flower': 'ดอกไม้',
+        'leaf': 'ใบไม้',
+        'leaves': 'ใบไม้',
+        'plant': 'พืช',
+        'tree': 'ต้นไม้',
+        'grass': 'หญ้า',
+        'wood': 'ไม้',
+        'log': 'ท่อนไม้',
+        'nut': 'ถั่ว',
+        'peanut': 'ถั่วลิสง',
+        'coconut': 'มะพร้าว',
+        'paper': 'กระดาษ',
+        'cardboard': 'กระดาษลูกฟูก / ลังกระดาษ',
+        'newspaper': 'หนังสือพิมพ์',
+        'envelope': 'ซองจดหมาย',
+        'magazine': 'นิตยสาร',
+        'book': 'หนังสือ',
+        'notebook': 'สมุดบันทึก',
+        'brochure': 'แผ่นพับ',
+        'wrapping paper': 'กระดาษห่อของขวัญ',
+        'office paper': 'กระดาษสำนักงาน',
+        'scrap metal': 'เศษโลหะ',
+        'battery': 'ถ่านไฟฉาย / แบตเตอรี่',
+        'accumulator': 'แบตเตอรี่สะสมไฟฟ้า',
+        'cellphone': 'โทรศัพท์มือถือ',
+        'mobile phone': 'โทรศัพท์มือถือ',
+        'smartphone': 'สมาร์ทโฟน',
+        'telephone': 'โทรศัพท์',
+        'laptop': 'โน้ตบุ๊ก / แล็ปท็อป',
+        'computer': 'คอมพิวเตอร์',
+        'monitor': 'หน้าจอคอมพิวเตอร์',
+        'screen': 'หน้าจอ',
+        'keyboard': 'คีย์บอร์ด',
+        'mouse': 'เมาส์',
+        'printer': 'เครื่องพิมพ์',
+        'scanner': 'เครื่องสแกน',
+        'tablet': 'แท็บเล็ต',
+        'calculator': 'เครื่องคิดเลข',
+        'television': 'โทรทัศน์',
+        'tv': 'โทรทัศน์',
+        'electronics': 'อุปกรณ์อิเล็กทรอนิกส์',
+        'charger': 'ที่ชาร์จ',
+        'adapter': 'อะแดปเตอร์',
+        'cable': 'สายไฟ / สายเคเบิล',
+        'wire': 'สายไฟ',
+        'plug': 'ปลั๊กไฟ',
+        'bulb': 'หลอดไฟ',
+        'light bulb': 'หลอดไฟ',
+        'fluorescent': 'หลอดไฟฟลูออเรสเซนต์',
+        'lamp': 'โคมไฟ',
+        'spray': 'สเปรย์',
+        'aerosol': 'กระป๋องสเปรย์',
+        'chemical': 'สารเคมี',
+        'acid': 'กรด',
+        'poison': 'ยาพิษ / สารพิษ',
+        'toxic': 'สารพิษ',
+        'pesticide': 'ยาฆ่าแมลง',
+        'medicine': 'ยา',
+        'drug': 'ยารักษาโรค',
+        'pill': 'ยาเม็ด',
+        'capsule': 'แคปซูลยา',
+        'syringe': 'กระบอกฉีดยา',
+        'needle': 'เข็มฉีดยา',
+        'thermometer': 'เทอร์โมมิเตอร์',
+        'lighter': 'ไฟแช็ก',
+        'matches': 'ไม้ขีดไฟ',
+        'bag': 'ถุง',
+        'plastic bag': 'ถุงพลาสติก',
+        'carrier bag': 'ถุงหูหิ้ว',
+        'ziplock bag': 'ถุงซิปล็อค',
+        'wrapper': 'ซองบรรจุภัณฑ์',
+        'packet': 'ซอง',
+        'packaging': 'บรรจุภัณฑ์',
+        'snack': 'ซองขนม',
+        'chip bag': 'ถุงมันฝรั่งทอด',
+        'diaper': 'ผ้าอ้อมสำเร็จรูป',
+        'nappy': 'ผ้าอ้อมสำเร็จรูป',
+        'napkin': 'กระดาษทิชชู',
+        'tissue': 'กระดาษทิชชู',
+        'paper towel': 'กระดาษชำระแผ่นใหญ่',
+        'foam': 'โฟม',
+        'styrofoam': 'กล่องโฟม',
+        'sponge': 'ฟองน้ำ',
+        'cigarette': 'บุหรี่',
+        'butt': 'ก้นบุหรี่',
+        'pen': 'ปากกา',
+        'pencil': 'ดินสอ',
+        'marker': 'ปากกาเมจิก',
+        'crayon': 'สีเทียน',
+        'toothbrush': 'แปรงสีฟัน',
+        'comb': 'หวี',
+        'hairbrush': 'หวีแปรงผม',
+        'mirror': 'กระจก',
+        'soap': 'สบู่',
+        'cloth': 'ผ้า',
+        'fabric': 'ผ้า',
+        'shoe': 'รองเท้า',
+        'boot': 'รองเท้าบูท',
+        'sandal': 'รองเท้าแตะ',
+        'slipper': 'รองเท้าใส่ในบ้าน',
+        'sock': 'ถุงเท้า',
+        'glove': 'ถุงมือ',
+        'hat': 'หมวก',
+        'cap': 'หมวกแก๊ป',
+        'umbrella': 'ร่ม',
+        'toy': 'ของเล่น',
+        'doll': 'ตุ๊กตา',
+        'balloon': 'ลูกโป่ง',
+        'tape': 'เทปกาว',
+        'glue': 'กาว',
+        'band-aid': 'พลาสเตอร์ยา',
+        'straw': 'หลอดดูดน้ำ',
+        'mask': 'หน้ากากอนามัย',
+        'surgical mask': 'หน้ากากอนามัยทางการแพทย์',
+        'gloves': 'ถุงมือยาง',
+        'mug': 'แก้วมัค',
+        'beaker': 'บีกเกอร์',
+        'flask': 'ขวดทดลอง',
+        'jar': 'โหลแก้ว',
+        'box': 'กล่อง',
+        'plate': 'จาน',
+        'bowl': 'ชาม'
+      };
+
+      const cleanLabel = englishLabel.toLowerCase().trim();
+      if (dict[cleanLabel]) return dict[cleanLabel];
+
+      // Smart compound translator heuristics
+      const words = cleanLabel.split(' ');
+      if (words.length > 1) {
+        const subDict = {
+          'plastic': 'พลาสติก',
+          'glass': 'แก้ว',
+          'metal': 'โลหะ',
+          'paper': 'กระดาษ',
+          'cardboard': 'กระดาษลูกฟูก',
+          'aluminum': 'อลูมิเนียม',
+          'tin': 'สังกะสี',
+          'box': 'กล่อง',
+          'bottle': 'ขวด',
+          'can': 'กระป๋อง',
+          'cup': 'แก้ว/ถ้วย',
+          'jar': 'โหล',
+          'bag': 'ถุง',
+          'plate': 'จาน',
+          'bowl': 'ชาม',
+          'saucer': 'จานรอง',
+          'tray': 'ถาด',
+          'case': 'กล่อง',
+          'container': 'ภาชนะบรรจุ',
+          'holder': 'ที่ใส่',
+          'basket': 'ตะกร้า',
+          'food': 'อาหาร',
+          'fruit': 'ผลไม้',
+          'juice': 'น้ำผลไม้',
+          'water': 'น้ำ',
+          'soda': 'น้ำอัดลม',
+          'beer': 'เบียร์',
+          'wine': 'ไวน์',
+          'milk': 'นม',
+          'waste': 'ขยะ',
+          'trash': 'ขยะ'
+        };
+
+        if (words.length === 2) {
+          const adj = words[0];
+          const noun = words[1];
+          if (subDict[adj] && subDict[noun]) {
+            return subDict[noun] + subDict[adj];
+          }
+        }
+      }
+
+      return englishLabel;
+    }
+
+    // -------------------------------------------------------------
+    // Accuracy override mechanics
+    // -------------------------------------------------------------
+    function showOverrideOptions() {
+      playBeep('click');
+      const overrideContainer = document.getElementById('overrideSelectContainer');
+      overrideContainer.classList.remove('hidden');
+    }
+
+    function confirmClassification(isCorrect, manualCategory = null) {
+      const finalCategory = isCorrect ? currentAIResult.category : manualCategory;
+      playBeep('success');
+
+      // Update local storage statistics
+      recordWasteStat(finalCategory);
+
+      // Toast notification for user
+      const categoryData = WasteMapping[finalCategory];
+      showToastMessage(`บันทึกข้อมูลเรียบร้อย: ${categoryData.nameTh}`);
+
+      // Add to Scan history list
+      addHistoryItem(currentAIResult.label, finalCategory);
+
+      // Re-render stats UI
+      updateDashboardUI();
+
+      // Reset card layout
+      resetAnalysis();
+    }
+
+    // Simple toast notification helper
+    function showToastMessage(message) {
+      const toast = document.createElement('div');
+      toast.className = "fixed bottom-5 right-5 z-50 py-3 px-6 bg-slate-900 border border-emerald-500/30 text-emerald-400 font-semibold text-xs rounded-xl shadow-2xl flex items-center gap-2 transform translate-y-10 opacity-0 transition-all duration-300";
+      toast.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${message}`;
+      document.body.appendChild(toast);
+
+      // animate in
+      setTimeout(() => {
+        toast.className = toast.className.replace('translate-y-10 opacity-0', 'translate-y-0 opacity-100');
+      }, 50);
+
+      // animate out
+      setTimeout(() => {
+        toast.className = toast.className.replace('translate-y-0 opacity-100', 'translate-y-10 opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 2500);
+    }
+
+    // -------------------------------------------------------------
+    // Stats and local storage state managers
+    // -------------------------------------------------------------
+    function getStats() {
+      const defaultStats = {
+        organic: 0,
+        recyclable: 0,
+        hazardous: 0,
+        general: 0,
+        total: 0
+      };
+      
+      try {
+        const saved = localStorage.getItem('ecosort_stats');
+        return saved ? JSON.parse(saved) : defaultStats;
+      } catch (err) {
+        return defaultStats;
+      }
+    }
+
+    function recordWasteStat(category) {
+      const stats = getStats();
+      stats[category] = (stats[category] || 0) + 1;
+      stats.total = (stats.total || 0) + 1;
+      localStorage.setItem('ecosort_stats', JSON.stringify(stats));
+    }
+
+    function updateDashboardUI() {
+      const stats = getStats();
+
+      // Set counts labels
+      document.getElementById('statTotalScanned').innerText = stats.total;
+      document.getElementById('statOrganicCount').innerText = stats.organic;
+      document.getElementById('statRecyclableCount').innerText = stats.recyclable;
+      document.getElementById('statHazardousCount').innerText = stats.hazardous;
+      document.getElementById('statGeneralCount').innerText = stats.general;
+
+      // Ecological impact calculation details
+      // Formulas:
+      // CO2: Organic waste reduces CO2 if composted properly vs landfill (~0.5kg saved/item)
+      //      Recyclable waste saves significant CO2 (~1.2kg/bottle or item recycled)
+      //      Hazardous waste mitigates toxics release, general minor reduction
+      const co2Total = (stats.recyclable * 1.25 + stats.organic * 0.48).toFixed(2);
+      
+      // Energy saved: Recyclables (especially cans/glass) conserve substantial electric grid power
+      const energyTotal = (stats.recyclable * 1.85).toFixed(2);
+
+      document.getElementById('statCo2').innerText = `${co2Total} kg`;
+      document.getElementById('statEnergy').innerText = `${energyTotal} kWh`;
+    }
+
+    function resetStats() {
+      if (confirm('คุณต้องการรีเซ็ตข้อมูลสถิติและการบันทึกทั้งหมดใช่หรือไม่?')) {
+        playBeep('error');
+        localStorage.removeItem('ecosort_stats');
+        localStorage.removeItem('ecosort_history');
+        updateDashboardUI();
+        renderHistoryList();
+        showToastMessage('รีเซ็ตล้างข้อมูลทั้งหมดแล้ว');
+      }
+    }
+
+    // History log manager
+    function getHistory() {
+      try {
+        const saved = localStorage.getItem('ecosort_history');
+        return saved ? JSON.parse(saved) : [];
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function addHistoryItem(objectLabel, category) {
+      const history = getHistory();
+      const newItem = {
+        id: Date.now(),
+        label: objectLabel,
+        category: category,
+        timestamp: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+      };
+      
+      // Keep only last 10 scanned items
+      history.unshift(newItem);
+      if (history.length > 10) history.pop();
+      
+      localStorage.setItem('ecosort_history', JSON.stringify(history));
+      renderHistoryList();
+    }
+
+    function renderHistoryList() {
+      const history = getHistory();
+      const container = document.getElementById('historyList');
+      const emptyState = document.getElementById('historyEmptyState');
+
+      // Clear existing UI elements (excluding empty state if needed)
+      container.innerHTML = '';
+
+      if (history.length === 0) {
+        container.appendChild(emptyState);
+        return;
+      }
+
+      history.forEach(item => {
+        const categoryData = WasteMapping[item.category];
+        const row = document.createElement('div');
+        row.className = "flex justify-between items-center bg-slate-950/40 border border-slate-800/50 rounded-xl p-2.5 hover:border-slate-800 transition-colors duration-150";
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${categoryData.color}"></span>
+            <div>
+              <span class="text-xs font-medium text-slate-200 block">${translateLabelToThai(item.label)}</span>
+              <span class="text-[9px] text-slate-500 font-mono">${item.timestamp}</span>
+            </div>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded-md font-bold" style="background-color: ${categoryData.color}15; color: ${categoryData.color}">
+            ${categoryData.nameTh.split('/')[0].trim()}
+          </span>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    // Load history items on page load
+    renderHistoryList();
+
+    // -------------------------------------------------------------
+    // Interactive mini-game engine (Canvas-based)
+    // -------------------------------------------------------------
+    let gameCanvas = null;
+    let gameCtx = null;
+    let gameInterval = null;
+    let gameActive = false;
+    let gameScore = 0;
+    
+    // Falling Game entities
+    let gameItems = [];
+    let gameBins = [];
+    let draggedItem = null;
+    let mouseX = 0;
+    let mouseY = 0;
+    let isDragging = false;
+
+    // List of predefined game assets/emojis and their correct bins
+    const gamePool = [
+      { emoji: '🍌', label: 'กล้วย', category: 'organic' },
+      { emoji: '🍎', label: 'แอปเปิ้ล', category: 'organic' },
+      { emoji: '🍔', label: 'เบอร์เกอร์', category: 'organic' },
+      { emoji: '🥬', label: 'ผักใบเขียว', category: 'organic' },
+      
+      { emoji: '🍾', label: 'ขวดแก้ว', category: 'recyclable' },
+      { emoji: '🥤', label: 'ขวดพลาสติก', category: 'recyclable' },
+      { emoji: '📰', label: 'กระดาษหนังสือพิมพ์', category: 'recyclable' },
+      { emoji: '🥫', label: 'กระป๋องอลูมิเนียม', category: 'recyclable' },
+      
+      { emoji: '🔋', label: 'ถ่านไฟฉาย', category: 'hazardous' },
+      { emoji: '📱', label: 'โทรศัพท์เก่า', category: 'hazardous' },
+      { emoji: '💡', label: 'หลอดไฟแตก', category: 'hazardous' },
+      { emoji: '🧪', label: 'ขวดยาเคมี', category: 'hazardous' },
+      
+      { emoji: '🛍️', label: 'ถุงหูหิ้ว', category: 'general' },
+      { emoji: '🍟', label: 'กล่องกระดาษมันฝรั่ง', category: 'general' },
+      { emoji: '🚬', label: 'ก้นบุหรี่', category: 'general' },
+      { emoji: '📦', label: 'โฟมกันกระแทก', category: 'general' }
+    ];
+
+    function initGameCanvas() {
+      gameCanvas = document.getElementById('gameCanvas');
+      gameCtx = gameCanvas.getContext('2d');
+      
+      // Event listeners for dragging objects
+      gameCanvas.addEventListener('mousedown', handleGameMouseDown);
+      gameCanvas.addEventListener('mousemove', handleGameMouseMove);
+      gameCanvas.addEventListener('mouseup', handleGameMouseUp);
+      
+      gameCanvas.addEventListener('touchstart', handleGameTouchStart, {passive: false});
+      gameCanvas.addEventListener('touchmove', handleGameTouchMove, {passive: false});
+      gameCanvas.addEventListener('touchend', handleGameTouchEnd);
+
+      // Load highscore
+      const savedHighScore = localStorage.getItem('ecosort_game_highscore') || 0;
+      document.getElementById('gameHighScore').innerText = savedHighScore;
+    }
+
+    function startGame() {
+      playBeep('click');
+      document.getElementById('gameOverlay').classList.add('hidden');
+      
+      gameActive = true;
+      gameScore = 0;
+      gameItems = [];
+      document.getElementById('gameScore').innerText = '0';
+
+      // Setup canvas scaling resolution
+      gameCanvas.width = gameCanvas.parentElement.clientWidth;
+      gameCanvas.height = gameCanvas.parentElement.clientHeight;
+
+      // Define static Bins parameters at the bottom of the canvas
+      const binWidth = gameCanvas.width / 4;
+      const binHeight = 65;
+      const binY = gameCanvas.height - binHeight;
+      
+      gameBins = [
+        { x: 0, y: binY, w: binWidth, h: binHeight, category: 'organic', name: 'ขยะอินทรีย์', color: '#10b981', symbol: '🟢' },
+        { x: binWidth, y: binY, w: binWidth, h: binHeight, category: 'recyclable', name: 'รีไซเคิล', color: '#f59e0b', symbol: '🟡' },
+        { x: binWidth * 2, y: binY, w: binWidth, h: binHeight, category: 'hazardous', name: 'ขยะอันตราย', color: '#f43f5e', symbol: '🔴' },
+        { x: binWidth * 3, y: binY, w: binWidth, h: binHeight, category: 'general', name: 'ขยะทั่วไป', color: '#06b6d4', symbol: '🔵' }
+      ];
+
+      // Spawn items ticker
+      if (gameInterval) clearInterval(gameInterval);
+      gameInterval = setInterval(gameLoop, 1000 / 60); // 60 FPS update
+
+      // Initial item spawner
+      spawnGameItem();
+      setInterval(() => {
+        if (gameActive) spawnGameItem();
+      }, 2500); // spawn item every 2.5 seconds
+    }
+
+    function stopGame() {
+      gameActive = false;
+      if (gameInterval) clearInterval(gameInterval);
+      document.getElementById('gameOverlay').classList.remove('hidden');
+    }
+
+    function spawnGameItem() {
+      // Pick random item from pool
+      const template = gamePool[Math.floor(Math.random() * gamePool.length)];
+      
+      // Random coordinates near top
+      const x = Math.max(40, Math.min(gameCanvas.width - 40, Math.random() * gameCanvas.width));
+      const y = -40;
+      const radius = 28;
+      // Gravity falling speed multiplier
+      const speed = 1.0 + Math.random() * 1.5;
+
+      gameItems.push({
+        x: x,
+        y: y,
+        vx: 0,
+        vy: speed,
+        radius: radius,
+        emoji: template.emoji,
+        label: template.label,
+        category: template.category,
+        isDragged: false
+      });
+    }
+
+    function gameLoop() {
+      if (!gameActive) return;
+
+      // Update positions
+      gameItems.forEach((item, index) => {
+        if (!item.isDragged) {
+          item.y += item.vy;
+          item.x += item.vx;
+          
+          // boundary checks
+          if (item.x - item.radius < 0 || item.x + item.radius > gameCanvas.width) {
+            item.vx = -item.vx; // bounce sideways
+          }
+
+          // Check if item fell past the bins (Missed item penalty)
+          if (item.y - item.radius > gameCanvas.height) {
+            gameItems.splice(index, 1);
+            adjustScore(-2); // subtract 2 points on miss
+          }
+        }
+      });
+
+      // Render graphics
+      drawGame();
+    }
+
+    function drawGame() {
+      // Clear frame
+      gameCtx.fillStyle = '#020617'; // slate-950
+      gameCtx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+      // Draw grid lines
+      gameCtx.strokeStyle = '#1e293b22';
+      gameCtx.lineWidth = 1;
+      const gridSize = 40;
+      for (let x = 0; x < gameCanvas.width; x += gridSize) {
+        gameCtx.beginPath();
+        gameCtx.moveTo(x, 0);
+        gameCtx.lineTo(x, gameCanvas.height);
+        gameCtx.stroke();
+      }
+      for (let y = 0; y < gameCanvas.height; y += gridSize) {
+        gameCtx.beginPath();
+        gameCtx.moveTo(0, y);
+        gameCtx.lineTo(gameCanvas.width, y);
+        gameCtx.stroke();
+      }
+
+      // Draw falling items
+      gameItems.forEach(item => {
+        gameCtx.save();
+        
+        // Glow effect
+        gameCtx.shadowColor = 'rgba(255,255,255,0.15)';
+        gameCtx.shadowBlur = item.isDragged ? 25 : 10;
+
+        // Draw outer bubble container
+        gameCtx.beginPath();
+        gameCtx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+        gameCtx.fillStyle = 'rgba(30, 41, 59, 0.7)';
+        gameCtx.strokeStyle = item.isDragged ? '#10b981' : '#334155';
+        gameCtx.lineWidth = item.isDragged ? 3.0 : 1.5;
+        gameCtx.fill();
+        gameCtx.stroke();
+
+        // Draw Emoji
+        gameCtx.shadowBlur = 0; // reset glow for emoji text rendering
+        gameCtx.font = '26px sans-serif';
+        gameCtx.textAlign = 'center';
+        gameCtx.textBaseline = 'middle';
+        gameCtx.fillText(item.emoji, item.x, item.y + 1);
+
+        // Draw labels below item (if dragged or close)
+        if (item.isDragged) {
+          gameCtx.font = '10px Inter';
+          gameCtx.fillStyle = '#94a3b8';
+          gameCtx.fillText(item.label, item.x, item.y - item.radius - 8);
+        }
+
+        gameCtx.restore();
+      });
+
+      // Draw bottom Bins
+      gameBins.forEach(bin => {
+        gameCtx.save();
+        
+        // draw container box
+        gameCtx.fillStyle = bin.color + '15';
+        gameCtx.strokeStyle = bin.color + '40';
+        gameCtx.lineWidth = 2;
+        gameCtx.fillRect(bin.x, bin.y, bin.w, bin.h);
+        gameCtx.strokeRect(bin.x, bin.y, bin.w, bin.h);
+
+        // Inner neon stripe
+        gameCtx.fillStyle = bin.color;
+        gameCtx.fillRect(bin.x, bin.y, bin.w, 4);
+
+        // Text & Icons inside bins
+        gameCtx.font = 'bold 12px Inter';
+        gameCtx.textAlign = 'center';
+        gameCtx.fillText(bin.symbol + ' ' + bin.name, bin.x + bin.w / 2, bin.y + 35);
+        
+        gameCtx.restore();
+      });
+    }
+
+    // Interactive Dragging mechanics
+    function handleGameMouseDown(e) {
+      if (!gameActive) return;
+      const rect = gameCanvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+
+      checkGrabItem(clickX, clickY);
+    }
+
+    function handleGameMouseMove(e) {
+      if (!gameActive || !isDragging || !draggedItem) return;
+      const rect = gameCanvas.getBoundingClientRect();
+      draggedItem.x = e.clientX - rect.left;
+      draggedItem.y = e.clientY - rect.top;
+    }
+
+    function handleGameMouseUp(e) {
+      if (!gameActive || !isDragging) return;
+      isDragging = false;
+      
+      checkDropItem();
+    }
+
+    // Touch support (Mobile)
+    function handleGameTouchStart(e) {
+      if (!gameActive) return;
+      e.preventDefault(); // prevent scrolling
+      const rect = gameCanvas.getBoundingClientRect();
+      const touch = e.touches[0];
+      const clickX = touch.clientX - rect.left;
+      const clickY = touch.clientY - rect.top;
+
+      checkGrabItem(clickX, clickY);
+    }
+
+    function handleGameTouchMove(e) {
+      if (!gameActive || !isDragging || !draggedItem) return;
+      e.preventDefault();
+      const rect = gameCanvas.getBoundingClientRect();
+      const touch = e.touches[0];
+      draggedItem.x = touch.clientX - rect.left;
+      draggedItem.y = touch.clientY - rect.top;
+    }
+
+    function handleGameTouchEnd() {
+      if (!gameActive || !isDragging) return;
+      isDragging = false;
+      checkDropItem();
+    }
+
+    function checkGrabItem(cx, cy) {
+      // Find if clicked coordinates lie inside any item bounds
+      for (let i = 0; i < gameItems.length; i++) {
+        const item = gameItems[i];
+        const dist = Math.hypot(item.x - cx, item.y - cy);
+        if (dist < item.radius + 15) {
+          isDragging = true;
+          draggedItem = item;
+          item.isDragged = true;
+          item.vx = 0;
+          item.vy = 0;
+          playBeep('click');
+          break;
+        }
+      }
+    }
+
+    function checkDropItem() {
+      if (!draggedItem) return;
+      draggedItem.isDragged = false;
+
+      // Find which bin the item was dropped in
+      let matchedBin = null;
+      for (let i = 0; i < gameBins.length; i++) {
+        const bin = gameBins[i];
+        if (
+          draggedItem.x >= bin.x &&
+          draggedItem.x <= bin.x + bin.w &&
+          draggedItem.y >= bin.y
+        ) {
+          matchedBin = bin;
+          break;
+        }
+      }
+
+      if (matchedBin) {
+        // Evaluate score correction
+        if (draggedItem.category === matchedBin.category) {
+          // Correct sort!
+          playBeep('success');
+          adjustScore(10);
+          
+          // Spawn quick particles from that bin position
+          showGameToastFeedback('+10 คะแนน!', matchedBin.color);
+        } else {
+          // Incorrect sort
+          playBeep('error');
+          adjustScore(-5);
+          showGameToastFeedback('แยกผิดประเภท! -5', '#f43f5e');
+        }
+        
+        // Remove item from screen
+        const index = gameItems.indexOf(draggedItem);
+        if (index > -1) gameItems.splice(index, 1);
+      } else {
+        // Dropped mid-air, apply terminal velocity and drop back down
+        draggedItem.vy = 3.5;
+      }
+
+      draggedItem = null;
+    }
+
+    function adjustScore(amount) {
+      gameScore = Math.max(0, gameScore + amount);
+      document.getElementById('gameScore').innerText = gameScore;
+
+      // check highscore
+      const currentHighScore = parseInt(localStorage.getItem('ecosort_game_highscore') || 0);
+      if (gameScore > currentHighScore) {
+        localStorage.setItem('ecosort_game_highscore', gameScore);
+        document.getElementById('gameHighScore').innerText = gameScore;
+      }
+    }
+
+    function showGameToastFeedback(message, color) {
+      // We can draw simple floating text in canvas, or overlay text
+      const gameContainer = gameCanvas.parentElement;
+      const feedback = document.createElement('div');
+      feedback.className = "absolute pointer-events-none text-xs font-bold px-3 py-1.5 rounded-full animate-bounce";
+      feedback.style.color = color;
+      feedback.style.backgroundColor = 'rgba(15,23,42,0.9)';
+      feedback.style.border = `1px solid ${color}40`;
+      feedback.style.top = '10%';
+      feedback.style.left = '50%';
+      feedback.style.transform = 'translate(-50%, -50%)';
+      feedback.innerText = message;
+      
+      gameContainer.appendChild(feedback);
+      setTimeout(() => feedback.remove(), 1200);
+    }
+
+    // Initialize game canvas logic components
+    initGameCanvas();
+  </script>
+</body>
+</html>
